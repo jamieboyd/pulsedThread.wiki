@@ -1,272 +1,138 @@
-# Welcome to the pulsedThread wiki!# 
+# Welcome to the pulsedThread wiki!
 PulsedThread is a C++ class that uses the pthreads library to set up and control a threaded task for precise, independent timing of events that can be categorized as pulses or trains of pulses; the events correspond to transitions between the HIGH periods and LOW periods of the pulses.
 
 PyPulsedThread is a collection of functions for controlling a pulsedThread object wrapped in a PyCapsule. It is useful for building Python C-modules controlling pulsedThread objects.
 
 PulsedThread was originally written to control Raspberry Pi GPIO hardware. The PythonWiringThreads project uses the pulsedThread class to make Python C++ modules that output independently timed pulses or trains of pulses on standard GPIO pins, including running a 2-phase stepper motor, and to output wave forms or control a servo-motor using the PWM peripheral.
 
-1)_______________Pulsed Thread Events and Timing________________
+## 1) Pulsed Thread Events and Timing
 Instances of the pulsedThread class control periodic timing of events in a pulsed fashion where a "set high" event happens at the start of each pulse and a "set low" event happens after the pulse duration, with a delay between pulses. You define pulse duration and delay, the number of pulses, and the set high and set low events. The high and low events are defined by function calls; each pulsedThread object is initialized with a pair of function pointers for the functions that are called on the "High" and "Low" events.  These functions will be referred to as HiFunc and LoFunc.
 
 Three types of events are supported: single pulses, trains of a defined number of pulses, and infinite trains of an unlimited number of pulses. A single pulse waits for the delay, runs the HiFunc, waits for the duration, and runs the LowFunc. You need to initialize task in the low state. Remember that "high"and "low" are notional, not actual descriptions, so programming a high-to-low pulse is as simple as swapping the HiFunc with the LowFunc. A train repeatedly runs the HiFunc and waits for the duration, then runs the LowFunc and waits for the delay, repeating for a defined number of pulses. An infinite train has no set number of pulses, but can be stopped and restarted arbitrarily. These three event types are indicated by constants in the code as follows:
-kPULSE= 1	waits for delay, calls HiFunc, waits for duration,
-		calls LoFunc
-kTRAIN= 2	calls hiFunc, waits for duration, if Delay > 0,
-		calls loFunc and waits for delay, repeats for set
-		number of Pulses
-kINFINITETRAIN = 0
-		calls hiFunc, waits for duration, calls loFunc and
-		waits for delay, repeats until requested to stop
+* kPULSE= 1. waits for delay, calls HiFunc, waits for duration, calls LoFunc
+* kTRAIN= 2. calls hiFunc, waits for duration, if Delay > 0, calls loFunc and waits for delay, repeats for set number of Pulses
+* kINFINITETRAIN = 0. calls hiFunc, waits for duration, calls loFunc and waits for delay, repeats until requested to stop
 
 Pulse timing is controlled with the system microsecond timer and the nanosleep function. Three methods of timing are provided, of increasing accuaracy and processor use. The first method is for the thread to sleep for the entire time of a pulse duration. This method requres the least amount of processor time, but it ignores both the time it takes for the Hi and Lo functions to run, and the non-zero, and variable, time that it takes for a sleeping thread to wake. Nontheless, it may be accurate  enough for many purposes. A more accurate but more processor intensive method is for the thread to calculate and record the end time of each duration, sleep for the requested duration minus some small constant time, and upon awakening, repeatedly check the time in a tight loop until the duration has ended. For Hi and Lo events that may take long relative to pulse timing, or be of variable duration, a third timing method is available that re-calculates the sleep period for each duration, and can can countermand sleeping at all if a thread is running behind schedule. These three methods are indicated as constants in the code. The amount of time we subtract from the sleep period is set by another constant in the code.
-ACC_MODE_SLEEPS=0
-		thread sleeps for duration of period
-ACC_MODE_SLEEPS_AND_SPINS=1
-		thread sleeps for period -kSLEEPTURNAROUND
-		microseconds,then spins for remaining time
-ACC_MODE_SLEEPS_AND_OR_SPINS=2
-		sleep time is re-calculated for each duration,
-		sleep is countermanded if thread is running late
-kSLEEPTURNAROUND=200
-		how long, in microseconds, we aim to spin at the
-		end of pulse timing in the second and third
-		accuracy levels.
+* ACC_MODE_SLEEPS=0 thread sleeps for duration of period
+* ACC_MODE_SLEEPS_AND_SPINS=1 thread sleeps for period -kSLEEPTURNAROUND microseconds,then spins for remaining time
+* ACC_MODE_SLEEPS_AND_OR_SPINS=2 sleep time is re-calculated for each duration, sleep is countermanded if thread is running late
+* kSLEEPTURNAROUND=200 how long, in microseconds, we aim to spin at the end of pulse timing in the second and third accuracy levels.
 
-2) ___________Pulsed Thread Data Structures______________________
-The pulsedThread code uses a mix of C++ class methods and C-style functions and structures to use pthreads with the convenience of classes. The function run by a pThread needs to be a C -style function, not a class method, and communication with a pthread is through a C-style structure. Each pulsedThread object starts a separate thread, using the pthreads library, and communicates with it through a taskParams structure that the pulsedThread instance creates and that both the pulsedThread instance and its associated pthread can access. 
+## 2) Pulsed Thread Data Structures
+The pulsedThread code uses a mix of C++ class methods and C-style functions and structures to use pthreads with the convenience of classes. The function run by a pThread needs to be a C -style function, not a class method, and communication with a pthread is through a C-style structure. Each pulsedThread object starts a separate thread, using the pthreads library, and communicates with it through a taskParams structure that the pulsedThread instance creates and that both the pulsedThread instance and its associated pthread can access. The fields of the taskParams structure are:
 
-The fields of the taskParams structure are:
-
-accLevel	sets the method that the thread uses to control
-		pulse timing. Threads can: 0) sleep for pulse
-		duration/delay, 1) sleep for most of the delay
-		duration, waking up and looping for the last few 		hundred microseconds (controlled by constant
-		kSLEEPTURNAROUND), or 2) re-calculate sleep time
-		for each duration/delay, and completely
-		countermand sleeping if thread is running late. 
+* accLevel. This value sets the method that the thread uses to control pulse timing. Threads can: 0) sleep for pulse duration/delay, 1) sleep for most of the delay duration, waking up and looping for the last few hundred microseconds (controlled by constant kSLEEPTURNAROUND), or 2) re-calculate sleep time for each duration/delay, and completely countermand sleeping if thread is running late. 
 					
-doTask		The lower 24 bits of this 32 bit unsigned integer
-		are used for setting/tracking number of tasks
-		requested/left to do. The pulsedThread instance
-		increments this variable to request a task, the
-		thread decrements this variable as tasks are
-		completed. The upper 8 bits are reserved for
-		alerting the thread that pulse delay or duration,
-		or custom thread data have been changed, allowing
-		the thread to change timers for
-		delay/duration or call the custom task
-		modification function. Changing this variable
-		should be protected by the mutex, except for
-		starting and stopping infinite trains, where the
-		thread starts an infinite train when doTask =1 and
-		stops the train when doTask = 0, but never
-		decrements doTask. That is, the thread sleeps
-		when doTask is zero, wakes when doTask is non
-		zero, does whatever is required, decrementing
-		doTask as it completes each task, and sleeps again
-		when doTask gets to 0.
+* doTask. The lower 24 bits of this 32 bit unsigned integer are used for setting/tracking number of tasks requested/left to do. The pulsedThread instance increments this variable to request a task, the thread decrements this variable as tasks are completed. The upper 8 bits are reserved for alerting the thread that pulse delay or duration, or custom thread data have been changed, allowing the thread to change timers for delay/duration or call the custom task modification function. Changing this variable should be protected by the mutex, except for starting and stopping infinite trains, where the thread starts an infinite train when doTask =1 and stops the train when doTask = 0, but never decrements doTask. That is, the thread sleeps when doTask is zero, wakes when doTask is non zero, does whatever is required, decrementing doTask as it completes each task, and sleeps again when doTask gets to 0.
 
-________Pulse Description (as number and timing of pulses)______
-pulseDelayUsecs	duration of "low" time in microseconds, can be 0.
-		For a train or infinite train,(but not for a
-		single pulse), setting pulseDelayUsecs = 0 means
-		the loFunc is never called.
-pulseDurUsecs	duration of high time in microseconds, must be >
-		0. If your task is periodic but not a pulse with 		defined "high" and "low", set pulseDelayUsecs to 0
-		and control timing with pulseDurUsecs only.
-nPulses		number of pulses in a train. Can be 0 for an
-		infinite train, 1 for a single pulse, >=2 for a
-		train of defined length.
+### Pulse Description (as number and timing of pulses)
+
+* pulseDelayUsecs. The duration of "low" time in microseconds, can be 0. For a train or infinite train,(but not for a single pulse), setting pulseDelayUsecs = 0 means the loFunc is never called.
+* pulseDurUsecs. The duration of high time in microseconds, must be > 0. If your task is periodic, but not a pulse with defined "high" and "low", set pulseDelayUsecs to 0 and control timing with pulseDurUsecs only.
+* nPulses. The number of pulses in a train. Can be 0 for an infinite train, 1 for a single pulse, >=2 for a train of defined length.
 					
-_____Train Description (as Duration,Frequency, Duty Cycle)____
-trainDuration	duration of train, in seconds, or 0 for infinite
-		train
-trainFrequency	frequency in Hz, i.e., pulses/second
-trainDutyCycle	pulseDurUsecs/(pulseDurUsecs + pulseDelayUsecs)
+### Train Description (as Duration, Frequency, and Duty Cycle)
+* trainDuration. The duration of train, in seconds, or 0 for an infinite train
+* trainFrequency. The frequency in Hz, i.e., pulses/second
+* trainDutyCycle. PulseDurUsecs/(pulseDurUsecs + pulseDelayUsecs), ranges between 0 to 1
 
 Note that the description of the timing of the task is kept in two redundant formats: 1) pulse delay and duration in microseconds, and number of pulses, as actually used by the thread, and 2) train frequency duration, train frequency, and train duty cycle. This duplication is for the benefit of functions that, for example, change train frequency without changing train duration by modifying the number of pulses. 
 
-_______________Task Custom Data and Functions__________________
-taskCustomData	pointer to data customized for the thread. Any
-		parameters other than pulse timing and number are
-		accessed with this pointer. It needs to be
-		initialized when the thread is started, with
-		anything from a single value to a large structure,
-		depending on what the thread needs.The loFunc and
-		hiFunc are both passed this pointer. Remember that
-		the pulsedThread instance can access this data as
-		well, so it can be used to return data as well as
-		control a thread. If both the thread and the
-		pulsedThread instance write to the same parts of
-		taskCustomData, you may wish to use the mutex for
-		protection.
-loFunc		function that runs at the low part of pulse, gets
-		pointer to taskCustomData.
-hiFunc		function that runs at high part of pulse, gets
-		pointer to taskCustomData
-endFunc		Optional function that can be set to run at the
-		end of every task. Thus, it would run at the end
-		of a train (nPulses >= 2), or at the end of each
-		pulse for an infinite train or single pulse.The
-		endFunc gets the pointer to the whole task
-		structure, so it may be used to change task
-		timing.
-modCustomData	Pointer to data to be used by modCustomFunc to
-		modify the custom task data. Needs to be
-		initialized before modCustomFunc is called.
-modCustomFunc	pointer to Optional function used to modify custom
-		task data when the task is running. Gets a pointer
-		to modCustomData and taskCustomData. The thread
-		calls this function when when kMODCUSTOM is set in
-		doTask.
-					
-_____________________pThread data_________________________________
-taskThread	pThread structure, initialized when thread is
-		created, freed in pulsedThread destructor
-taskMutex	pthread_mutex_t, mutex that is used in the lock
-		and unlock operations to prevent simultaneous
-		writing by the thread and the pulsedThread object
-		to doTask or perhaps taskCustomData.
-taskVar		pthread_cond_t conditon variable used to signal
-		from pulsedThread instance to the pthread that
-		doTask has been modified and there is work to do.
-		The thread uses pthread_cond_wait function to
-		sleep until a task has been called, then does the
-		task(s)and sleeps again.
+### Task Custom Data and Functions
+* taskCustomData. A pointer to data customized for the thread. Any parameters other than pulse timing and number are accessed with this pointer. It needs to be initialized when the thread is started, with anything from a single value to a large structure,depending on what the thread needs.The loFunc and hiFunc are both passed this pointer. Remember that the pulsedThread instance can access this data as well, so it can be used to return data as well as control a thread. If both the thread and the pulsedThread instance write to the same parts of taskCustomData, you may wish to use the mutex for protection.
+* loFunc. The function that runs at the low part of pulse, it gets pointer to taskCustomData.
+* hiFunc. The function that runs at high part of pulse, it also gets a pointer to taskCustomData
+* endFunc. Optional function that can be set to run at the end of every task. Thus, it would run at the end of a train (nPulses >= 2), or at the end of each pulse for an infinite train or single pulse. The endFunc gets the pointer to the whole task structure, so it may be used to change task timing.
+* modCustomData. A pointer to data to be used by modCustomFunc to modify the custom task data. Needs to be initialized before modCustomFunc is called.
+* modCustomFunc. Apointer to Optional function used to modify custom task data when the task is running. Gets a pointer to modCustomData and taskCustomData. The thread	calls this function when when kMODCUSTOM is set in doTask.
+				
+### pThread data
+* taskThread. A pThread structure, initialized when thread is created, freed in pulsedThread destructor
+* taskMutex. A pthread_mutex_t, mutex that is used in the lock and unlock operations to prevent simultaneous writing by the thread and the pulsedThread object to doTask or perhaps taskCustomData.
+* taskVar. A pthread_cond_t conditon variable used to signal from pulsedThread instance to the pthread that doTask has been modified and there is work to do. The thread uses pthread_cond_wait function to sleep until a task has been called, then does the task(s)and sleeps again.
 
-3) _____________PulsedThread Constructors______________________
+## 3) PulsedThread Constructors
 There are two constructors for the pulsedThread class, one sets thread timing based on integer numbers of microseconds for delay, duration, and number of pulses. The other sets pulse timing based on floating point values for frequency (Hz), duty cycle (0 to 1) and train duration (seconds). Each integer specified timing has a unique floating point representation, and vice versa, within the extent of rounding errors. Saving timing information in both formats in the taskParams structure is thus redundant, but allows easy conversions between the two modes of description. The ticks2times and times2ticks utility functions are used to convert between the two formats.
 
-pulsedThread::pulsedThread
-_____ first 3 params using Integer values - make sure _____
-_____ to cast all 3 parameters to unsigned int_____________
-unsigned int gDelay	for a single pulse, delay until HiFunc
-			runs, in microseconds. For trains,
-			duration between LoFunc and HiFunc
-unsigned int gDur	for a single pulse, duration between
-			HiFunc and LoFunc that ends the pulse. For
-			trains, duration between HiFunc and LoFunc
-unsigned int gPulses	1 to make a pulse, 2 or greater to
-			indicate the number of pulses in a train,
-			or 0 to make an infinite train
+* pulsedThread::pulsedThread (unsigned int gDelay, unsigned int gDur, unsigned int gPulses, void *initData, int (*initFunc)(void *, void * volatile &), void (*gLoFunc)(void * volatile), void (*gHiFunc)(void * volatile),int gAccLevel,int &errCode)
+* pulsedThread::pulsedThread (float gFrequency, float gDutyCycle, float gTrainDuration, void *initData, int (*initFunc)(void *, void * volatile &), void (*gLoFunc)(void * volatile), void (*gHiFunc)(void * volatile),int gAccLevel,int &errCode)
 
-_____ first 3 params using floating point values - make sure_____
-_____ to cast all 3 parameters to float _________________________ 
-float gFrequency	pulse frequency in Hz
-float gDutyCycle	pulse duty cycle, from 0 < duty cycle <= 1
-float gTrainDuration	duration of the train, in seconds. set to
-			0 for infinite train, set to length of one
-			pulse for a single pulse
+- (first 3 params using Integer values - make sure to cast all 3 parameters to unsigned int)
+1. unsigned int gDelay - for a single pulse, delay until HiFunc runs, in microseconds. For trains, duration between LoFunc and HiFunc
+2. unsigned int gDur - for a single pulse, duration between HiFunc and LoFunc that ends the pulse. For trains, duration between HiFunc and LoFunc
+3. unsigned int gPulses - 1 to make a pulse, 2 or greater to indicate the number of pulses in a train, or 0 to make an infinite train
 
-void *initData		pointer to whatever data you want to use
-			when initializing the pulsedThread object.
-int (*initFunc)(void *, void * volatile &)
-			optional function pointer for
-			intitialisation function, or nullptr
-void (*gLoFunc)(void * volatile)
-			Your LoFunc is run on high to low
-			transitions. It gets passed a pointer to
-			the taskCustomData you initialized
-void (*gHiFunc)(void * volatile)
-			Your HiFunc is run on low to high
-			transitions. It gets passed a pointer to
-			the taskCustomData you initialized
-int gAccLevel		sets the method that the thread uses to
-			control pulse timing.
-int &errCode)		reference variable that is set to 0 if no
-			error during pulsedThread creation, else
-			set to non-zero
+- (first 3 params using floating point values - make sure to cast all 3 parameters to float)
+1. float gFrequency - pulse frequency in Hz
+2. float gDutyCycle - pulse duty cycle, from 0 < duty cycle <= 1
+3. float gTrainDuration - duration of the train, in seconds. set to 0 for infinite train, set to length of one pulse for a single pulse
+- (Rest of the parameters, same for both constructors)
+4. void *initData - pointer to whatever data you want to use when initializing the pulsedThread object.
+5. int (*initFunc)(void *, void * volatile &) - function pointer for initialization function, or nullptr if no special initialization function is provided
+6. void (*gLoFunc)(void * volatile) - Your LoFunc is run on high to low transitions. It gets passed a pointer to the taskCustomData you initialized
+7. void (*gHiFunc)(void * volatile) - Your HiFunc is run on low to high transitions. It gets passed a pointer tothe taskCustomData you initialized
+8. int gAccLevel - sets the method that the thread uses to control pulse timing.
+9. int &errCode - reference variable that is set to 0 if no error during pulsedThread creation, else set to non-zero
 
-4) ____________Initializing and Modifying Custom data_____________
+## 4) Initializing and Modifying Custom data
 The taskParams structure contains a field for a pointer to taskCustomData, for data specific to that particular pulsedThread instance.  This way, different pulsedThread objects can be running the same set of hiFunc and loFunc, but using different data (e.g., GPIO pin numbers).  The taskCustomData is initialized by the pulsedThread constructor with data from the initData parameter. 
 
-The initialization data parameter is also a pointer, usually to an instance of some custom structure you created and filled in as appropriate. If you do not supply an initFunc to copy your initialization data to the taskCustomData (passing a nullptr instead of a function reference for initFunc), the constructor will simply set the taskParams->taskCustomData pointer to the initData pointer. You have to make sure that the data pointed to by the initData pointer is not destroyed when the thread may still be needing it, or modified when the pthread is busy using it. It is usually better to provide an initFunc that the constructor can then call to set the taskCustomData pointer to a newly created data structure, and copy the initData into it.  That way, the function calling the constructor does not have to manage the data after creating the pulsedThread object.  An initFunc gets passed a pointer to your initData, plus the taskCustomData pointer.
+The initialization data parameter is also a pointer, usually to an instance of some custom structure you created and filled in as appropriate. If you do not supply an initFunc to copy your initialization data to the taskCustomData (passing a nullptr instead of a function reference for initFunc), the constructor will simply set the taskParams->taskCustomData pointer to the initData pointer. You have to make sure that the data pointed to by the initData pointer is not destroyed when the thread may still be needing it, or modified when the pthread is busy using it. It is usually better to provide an initFunc that the constructor can then call to set the taskCustomData pointer to a newly created data structure, and copy the initData into it.  That way, the function calling the constructor does not have to manage the data after creating the pulsedThread object. An initFunc gets passed a pointer to your initData, plus the taskCustomData pointer.
 
 After creating a pulsedThread, you may wish to change the custom data referenced by the taskCustomData pointer in the taskParams struct. That data is not something we want to be easily modified, because it is shared between the pulsedThread object and its pthread.  If you don't provide an initFunc and have a pointer to the taskCustomData, you can, of course, modify it yourself, but must be careful not to do so while the pthread is active. The modCustom function can be used with the isLocking parameter to modify taskCustom data in a thread-safe way.  You pass modCustom a pointer to your data modification function and a pointer to the data for your modfunc to use. If isLocking is set, modCustom copies the data and function pointers into the taskParams structure and sets a flag  to alert the pthread. The pthread will run the modfunc when it is not actively doing a task. This way, data will not be changed in the middle of a task. When the pthread has run the modfunc, it resets the flag. The getModCustomStatus function can be used to see if your modfunc has run. Do not delete the modData that you passed to modCustom until the function has run. You can get a pointer to your customData in the taskData with getCustomData, through which you can read and even modify the taskCustomData directly.  You can also use this pointer to delete your custom data just before you kill the thread. A better method is to supply a function to delete your custom data, and then the pulsedThread destructor will run your delCustomData function (with a pointer to your custom data) in its own destructor.
 
-modCustom
-modifies taskCustomData using your provided modFunc and pointer to your modification data, with thread-safe locking option. The parameters are:
-int (*modFunc)(void *, taskParams * )
-		a pointer to a function that takes 2 parameters, a
-		pointer to your input data, and a pointer to the
-		taskParams structure
-void * modData	a  pointer to whatever data you want the modFunc
-		to use
-int isLocking	flag to indicate if you want to wait for pthread
-		to finish a task. You can set this to 0 IF you are
-		absolutely sure the pthread will not be accessing
-		the custom data
+* int modCustom (int (*modFunc)(void *, taskParams *), void * modData, int isLocking) - modifies taskCustomData using your provided modFunc and pointer to your modification data, with thread-safe locking option. The parameters are:
+    1. int (*modFunc)(void *, taskParams * ) - a pointer to a function that takes 2 parameters,
+        - a pointer to your input data,
+        - a pointer to the taskParams structure
+    2. void * modData - a  pointer to whatever data you want the modFunc to use
+    3. int isLocking - flag to indicate if you want to wait for pthread to finish a task. You can set this to 0 IF you are absolutely sure the pthread will not be accessing the custom data
 
-getModCustomStatus
-Returns 1 if the pulsedThread object is waiting for the pThread to run the modData function, else 0
+* int getModCustomStatus (void) - Returns 1 if the pulsedThread object is waiting for the pThread to run the modData function, else 0
 
-void * getCustomData (void)
-Returns the pulsedThread's taskCustomData pointer. Can be used to read or write the taskCustom data. Be careful.
-setCustomDataDelFunc  (void (*delFunc)( void * volatile))	saves a pointer to the passed in function that will be called to delete your custom data when the pulsedThread is killed
+* void * getCustomData (void) - Returns the pulsedThread's taskCustomData pointer. Can be used to read or write the taskCustom data. Be careful.
 
-5)_________________Running a pulsedThread_______________________
+* void setCustomDataDelFunc (void(*delFunc)(void * volatile)) - saves a pointer to the passed in function that will be called to delete your custom data when the pulsedThread is killed
+
+## 5) Running a pulsedThread
 One you have made a pulsedThread, you tell it to do the pulse or train with a call to class methods DoTask or DoTasks
 
-DoTask(void)							signals the pthread to run the configured task (pulse or train) once
+* void DoTask (void) - signals the pthread to run the configured task (pulse or train) once
 
-DoTasks(unsigned int nTasks)
-signals the pthread to run the configured task nTasks times in a row
+* DoTasks(unsigned int nTasks) - signals the pthread to run the configured task nTasks times in a row
 
 DoTask increments the doTask field in the taskParams structure shared by the pulsedThread and its pthread. DoTasks will add nTasks to the doTask field. This will wake up the thread and it will perform its task, or tasks. Note that the thread will be busy for the duration of the task or tasks , but DoTask or DoTasks will return immediately, and the pulsedThread will be ready to accept other commands. Thus, you can add more task requests while the originals are still being processed. The doTask field in the taskParams structure is an unsigned 32 bit integer, but the 8 upper bits are reserved for signalling events that the thread has to respond to. This means you can request a maximum of 2^24=16777216 tasks. Two special functions, startInfiniteTrain and stopInfinteTrain, are used for starting and stopping infinite trains.
 
-startInfiniteTrain (void)
-starts a pulsedThread configured as an infinite train.
-
-stopInfinteTrain(void)
-stops an infinite train. it can be restarted with startInfiniteTrain without having to reconfigure it.
+* void startInfiniteTrain (void) - starts a pulsedThread configured as an infinite train.
+* void stopInfinteTrain(void) - stops an infinite train. it can be restarted with startInfiniteTrain without having to reconfigure it.
 
 You can ask if the pthread of a pulsedThread is still busy doing a task with 
-int isBusy()
-which returns 0 if its pthread is not currently doing a task, else returns the number of tasks still left to do. An infinite train returns 1 if it is active, 0 if it is not active.
+* int isBusy(void ) - returns 0 if its pthread is not currently doing a task, else returns the number of tasks still left to do. An infinite train returns 1 if it is active, 0 if it is not active.
 
 To wait until its pthread is done a task, you can use
-int waitOnBusy(float waitSecs)	
-which returns 0 when its pthread is no longer busy before waitSecs seconds has elapsed, or returns 1 if the pthread did not finish before the waitSecs timeout expired. Calling waitonBusy for an infinite train is allowed, and will do the expected behaviour of returning 1 after the timeout.
+* int waitOnBusy(float waitSecs) - returns 0 when its pthread is no longer busy before waitSecs seconds has elapsed, or returns 1 if the pthread did not finish before the waitSecs timeout expired. Calling waitonBusy for an infinite train is allowed, and will do the expected behaviour of returning 1 after the timeout.
 
-
-6)_Changing Timing and other parameters of a Running pulsedThread_
+## 6) Changing Timing and other parameters of a Running pulsedThread
 There are a number of functions to change the timing of a pulsedThread task after it has already been created. As for creating the pulsedThread, the task modification function use either integer pulse number and delay/duration microseconds or frequencies, dutycycles, and train durations in floating point values. The integer functions are
-modDelay (unsigned int newDelayuSecs)
-		modifies low time of each pulse 
-modDur (unsigned int newDurUsecs)
-		modifies high time of each pulse
-modTrainLength (unsigned int newPulses)
-		modifies number of pulses in a train. Reducing a
-		train's pulse number to 1 turns it into a single
-		pulse, which reverses order of hi/low
+
+* int modDelay (unsigned int newDelay) - modifies low time of each pulse 
+* int modDur (unsigned int newDurUsecs) - modifies high time of each pulse
+* int modTrainLength (unsigned int newPulses) - modifies number of pulses in a train. Reducing a train's pulse number to 1 turns it into a single pulse, which reverses order of hi/low
 
 The frequency/dutycycle/train duration modification functions are:
-modFreq (float newFreq)
-		changes the frequency of the pulses, in Hz, while
-		keeping duty cycle and train duration (in seconds)
-		constant. 
-
-modTrainDur (float newDur)
-		Changes train duration (in seconds) by changing
-		train length (number of pulses), keeping frequency
-		and dutycycle constant
-
-modDutyCycle (float newDutyCycle)
-		Changes the duty cycle of the train, keeping the
-		frequency and the train length constant.
+* int modFreq (float newFreq) - changes the frequency of the pulses, in Hz, while keeping duty cycle and train duration (in seconds) constant. 
+* int modTrainDur (float newDur) -  Changes train duration (in seconds) by changing train length (number of pulses), keeping frequency and dutycycle constant
+* int modDutyCycle (float newDutyCycle) - Changes the duty cycle of the train, keeping the frequency and the train length constant.
 
 As can be seen, changing one of the integer parameters will change several of the floating point parameters, and changing one of the floating point parameters will change several of the integer parameters. After each modification of timing parameters, the ticks2Times or times2Ticks function is called as appropriate to update the other set of parameters. 
 
 The pulsedThread class has functions for getting the timing parameters, in both formats:
-getNpulses (void)		returns 0  for an infinite train,
-				the number of	pulses in a finite
-				train, or 1 for a single pulse
+* unsigned int getNpulses (void) - returns 0  for an infinite train, the number of pulses in a finite train, or 1 for a single pulse
 
-getpulseDurUsecs (void)		returns pulse duration (HI time)
-				in microseconds
+* int getpulseDurUsecs (void) - returns pulse duration (HI time) in microseconds
 
-getpulseDelayUsecs (void)	returns pulse delay (LO time) in
-				microseconds
+* int getpulseDelayUsecs (void) - returns pulse delay (LO time) in microseconds
 
 getTrainDuration (void)		returns train duration in seconds
 
