@@ -141,8 +141,8 @@ The pulsedThread class has functions for getting the timing parameters, in both 
 * getTrainDutyCycle (void0 - returns train duty cycle (0 -1)
 
 You can also change the hiFunc and loFunc functions by changing the function pointers stored in the taskParams structure:
-`setLowFunc (void (*loFunc)(void * volatile))
-setHighFunc (void (*hiFunc)(void * volatile))`
+`setLowFunc (void (*loFunc)(void * volatile));
+setHighFunc (void (*hiFunc)(void * volatile));`
 
 The hiFunc and loFunc functions take a void pointer, which, when the functions are called, will be pointing to the customData initialized by the initFunc.
 
