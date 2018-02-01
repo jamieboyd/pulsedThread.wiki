@@ -1,5 +1,5 @@
 # Welcome to the pulsedThread wiki!
-PulsedThread is a C++ class that uses the pthreads library to set up and control a threaded task for precise, independent timing of events that can be categorized as pulses or trains of pulses; the events correspond to transitions between the HIGH periods and LOW periods of the pulses.
+PulsedThread is a C++ class that uses the POSIX pthreads library to set up and control a threaded task for precise, independent timing of events that can be categorized as pulses or trains of pulses; the events correspond to transitions between the HIGH periods and LOW periods of the pulses.
 
 PyPulsedThread is a collection of functions for controlling a pulsedThread object wrapped in a PyCapsule. It is useful for building Python C-modules controlling pulsedThread objects.
 
@@ -134,19 +134,19 @@ The pulsedThread class has functions for getting the timing parameters, in both 
 
 * int getpulseDelayUsecs (void) - returns pulse delay (LO time) in microseconds
 
-getTrainDuration (void)		returns train duration in seconds
+* getTrainDuration (void) - returns train duration in seconds
 
-getTrainFrequency (void)	returns train frequency in Hz
+* getTrainFrequency (void) - returns train frequency in Hz
 
-getTrainDutyCycle (void)	returns train duty cycle (0 -1)
+* getTrainDutyCycle (void0 - returns train duty cycle (0 -1)
 
 You can also change the hiFunc and loFunc functions by changing the function pointers stored in the taskParams structure:
-setLowFunc (void (*loFunc)(void * volatile)) 
-setHighFunc (void (*hiFunc)(void * volatile))
-The hiFunc and loFunc functions take a void pointer, which, when the functions are called, will be pointing to the customData initialized by the initFunc 
+`setLowFunc (void (*loFunc)(void * volatile))
+setHighFunc (void (*hiFunc)(void * volatile))`
 
+The hiFunc and loFunc functions take a void pointer, which, when the functions are called, will be pointing to the customData initialized by the initFunc.
 
-7)________________Using End-Functions__________________________
+## 7) Using End-Functions
 An end-function is another function you supply, like the hiFunc and loFunc functions. The end-Function is called only at the end of a task. This is most useful for a train where you want to change some aspect of the train at the end of each train, but not after every pulse in the train. The end function is passed a pointer to the entire taskParams structure, not just your custom data:
 
 setEndFunc (void (*endFunc)(taskParams *))
