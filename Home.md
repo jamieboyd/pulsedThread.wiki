@@ -142,9 +142,9 @@ The pulsedThread class has functions for getting the timing parameters, in both 
 
 You can also change the hiFunc and loFunc functions by changing the function pointers stored in the taskParams structure:
 
-    `setLowFunc (void (*loFunc)(void * volatile))`
+* setLowFunc (void (*loFunc)(void * volatile)) - sets function to run for Lo events
 
-     `setHighFunc (void (*hiFunc)(void * volatile))`
+* setHighFunc (void (*hiFunc)(void * volatile)) - sets function to run for Hi events
 
 The hiFunc and loFunc functions take a void pointer, which, when the functions are called, will be pointing to the customData initialized by the initFunc.
 
@@ -237,25 +237,25 @@ Wrappers for almost all of the pulsedThread library control functions and setter
 
 The file pyGreeter.cpp makes a simple Python C++ module using pyPulsedThread.h. pyGreeter.cpp provides a single function that makes a pulsedThread object and returns a pyCapsule containing a pointer to it. 
 
-    `pulsed_C_Greeter (PyObject *self, PyObject *args)`
+    pulsed_C_Greeter (PyObject *self, PyObject *args)
 
 The parameters passed to this function from Python are a string for a name, and an integer for timing mode. The C module interface passes them to C++ as a pointer to a python object, PyObject *args, and the C module interface function PyArg_ParseTuple is used to parse it into a string and an integer.
 
-	`const char * localName;
+	const char * localName;
 	int accLevel;
-	PyArg_ParseTuple(args,"is",  &accLevel, &localName));`
+	PyArg_ParseTuple(args,"is",  &accLevel, &localName));
 
 pulsed_C_Greeter makes a new pulsedThread object using the same init, hi, and lo functions, ptTest_Init, ptTest_Hi, and ptTest_Lo, that was used in Greeter.cpp, by #including the Greeter.h header file. pulsed_C_Greeter uses the microsecond delay, microsecond duration, and number of pulses method:
 
-`pulsedThread * threadObj = new pulsedThread ((unsigned  int)50000, (unsigned int)50000, (unsigned int)10, (void * volatile) &initStruct, &ptTest_Init, &ptTest_Lo, &ptTest_Hi, accLevel, errCode);`
+pulsedThread * threadObj = new pulsedThread ((unsigned  int)50000, (unsigned int)50000, (unsigned int)10, (void * volatile) &initStruct, &ptTest_Init, &ptTest_Lo, &ptTest_Hi, accLevel, errCode)
 
 Note that printing from the C++ side of things, as done by pt_Test_Hi and ptTest_Lo, means that printed messages appear in the terminal window. This is seamless if launching Python from the terminal. If using an environment like IDlE, launch it from a terminal window, not from the menu, with:
-`idle3 &`
+idle3 &
 Then the messages from the C++ module will appear in the terminal window from which IDlE was launched.
 
 Finally, pulsed_C_Greeter returns to Python a PyCapsule wrapping the pulsedThread object:
 
-`return PyCapsule_New (static_cast <void *>(threadObj), "pulsedThread", pulsedThread_del);`
+    return PyCapsule_New (static_cast <void *>(threadObj), "pulsedThread", pulsedThread_del);
 
 You can build the module ptGreeter with the provided Python setup script.
 
@@ -265,21 +265,21 @@ Use "build_ext --inplace" instead of "install" to install it in the local folder
 
 The Python code in PTGreeter.py demonstrates making a wrapper providing a "Pythonic" interface, the class PT_Greeter, for an external module based on the C++ pulsedThread library, in this case ptGreeter. A PTGreeter object contains a field, task_ptr, for a PyCapsule object containing a pointer to a pulsedThread object on the C++ side. The __main__ function works similarly to that of the C++ program described in Greeter.cpp. It makes two pulsedThreads that print greetings, and sets them running at the same time. Then it starts doing calculations and printing results in a loop.
 
-## 12)ptPyFuncs: pulsedThreads with Python Functions
+## 12) ptPyFuncs: pulsedThreads with Python Functions
 
 ptPyFuncs is a Python C++ module that allows you to use the pulsedThread C++ library from Python for threading and timing of Python tasks without writing and compiling a dedicated Python C++ module. ptPyFuncs provides functions to initialize a pulsedThread with a Python object that has HiFunc, LoFunc, and (possibly) endFunc methods.
 
-    `initByPulse (PyObject *PyObjPtr, int lowTicks, int highTicks,int nPulses, int ACClevel)`
+    initByPulse (PyObject *PyObjPtr, int lowTicks, int highTicks,int nPulses, int ACClevel)
 
-    `initByFreq (PyObject *PyObjPtr, float frequency, float dutyCycle,float trainDur, int accLevel)`
+    initByFreq (PyObject *PyObjPtr, float frequency, float dutyCycle,float trainDur, int accLevel)
 
-In both cases, the first argument is a Python object that MUST have methods named exactly "HiFunc" and "LoFunc" that don't take extra parameters other than self. The other parameters for initialization are for thread timing which is done as usual in C++ as described earlier. Now, however, the high, low and end functions are callbacks to the Python object's hiFunc, LoFunc, and endFunc, and thus run in Python with full access to the Python environment. Yes, with some care, a Python C module can call Python functions, even from separate C threads. The Python interpreter runs only one thread at a time and uses a Global Interpreter Lock (GIL) to arbitrate which thread is currently running. The code in ptPyFuncs uses Python/C API functions PyGILState_Ensure to get the lock before calling any Python functions and PyGILState_Release to release the lock when finished. It is possible to end up in a deadlock if, for instance, a C module function gets the GIL and then calls a Python function that calls another C module function that also tries to get the GIL.
+In both cases, the first argument is a Python object that ****MUST**** have methods named exactly "HiFunc" and "LoFunc" that don't take extra parameters other than self. The other parameters for initialization are for thread timing which is done as usual in C++ as described earlier. Now, however, the high, low and end functions are callbacks to the Python object's hiFunc, LoFunc, and endFunc, and thus run in Python with full access to the Python environment. Yes, with some care, a Python C module can call Python functions, even from separate C threads. The Python interpreter runs only one thread at a time and uses a Global Interpreter Lock (GIL) to arbitrate which thread is currently running. The code in ptPyFuncs uses Python/C API functions PyGILState_Ensure to get the lock before calling any Python functions and PyGILState_Release to release the lock when finished. It is possible to end up in a deadlock if, for instance, a C module function gets the GIL and then calls a Python function that calls another C module function that also tries to get the GIL.
 
 As described before, both init functions return a PyCapsule object wrapping the C++ pulsedThread object, allowing it to be controlled with the entire set of functions from pyPulsedThread.h. Setting timing and requesting tasks functions as before.
 
 You can change the Python object whose functions the pulsedThread C++ object calls with
 
-    `setFuntionObject (PyObject *PyPtr, PyObject *PyObjPtr)`
+    setFuntionObject (PyObject *PyPtr, PyObject *PyObjPtr)
 
 The first argument is the Python pyCapsule that points to the pulsedThread, and the second argument is a Python object providing the HI and LO functions, as described previously.
 
