@@ -1,9 +1,9 @@
 # Welcome to the pulsedThread wiki!
-PulsedThread is a C++ class that uses the POSIX pthreads library to set up and control a threaded task for precise, independent timing of events that can be categorized as pulses or trains of pulses; the events correspond to transitions between the HIGH periods and LOW periods of the pulses.
+PulsedThread is a C++ class that uses the POSIX pthread library to set up and control a threaded task for precise, independent timing of events that can be categorized as pulses or trains of pulses; the events correspond to transitions between the HIGH periods and LOW periods of the pulses.
 
 PyPulsedThread is a collection of functions for controlling a pulsedThread object wrapped in a PyCapsule. It is useful for building Python C-modules controlling pulsedThread objects.
 
-PulsedThread was originally written to control Raspberry Pi GPIO hardware. The PythonWiringThreads project uses the pulsedThread class to make Python C++ modules that output independently timed pulses or trains of pulses on standard GPIO pins, including running a 2-phase stepper motor, and to output wave forms or control a servo-motor using the PWM peripheral.
+PulsedThread was originally written to control Raspberry Pi GPIO hardware. The GPIO_Thread project uses the pulsedThread class to make Python C++ modules that output independently timed pulses or trains of pulses on standard GPIO pins, including running a 2-phase stepper motor, and to output wave forms or control a servo-motor using the PWM peripheral.
 
 ## 1) Pulsed Thread Events and Timing
 Instances of the pulsedThread class control periodic timing of events in a pulsed fashion where a "set high" event happens at the start of each pulse and a "set low" event happens after the pulse duration, with a delay between pulses. You define pulse duration and delay, the number of pulses, and the set high and set low events. The high and low events are defined by function calls; each pulsedThread object is initialized with a pair of function pointers for the functions that are called on the "High" and "Low" events.  These functions will be referred to as HiFunc and LoFunc.
@@ -141,34 +141,28 @@ The pulsedThread class has functions for getting the timing parameters, in both 
 * getTrainDutyCycle (void0 - returns train duty cycle (0 -1)
 
 You can also change the hiFunc and loFunc functions by changing the function pointers stored in the taskParams structure:
-`setLowFunc (void (*loFunc)(void * volatile));
-setHighFunc (void (*hiFunc)(void * volatile));`
+    `setLowFunc (void (*loFunc)(void * volatile))`
+
+     `setHighFunc (void (*hiFunc)(void * volatile))`
 
 The hiFunc and loFunc functions take a void pointer, which, when the functions are called, will be pointing to the customData initialized by the initFunc.
 
 ## 7) Using End-Functions
 An end-function is another function you supply, like the hiFunc and loFunc functions. The end-Function is called only at the end of a task. This is most useful for a train where you want to change some aspect of the train at the end of each train, but not after every pulse in the train. The end function is passed a pointer to the entire taskParams structure, not just your custom data:
 
-setEndFunc (void (*endFunc)(taskParams *))
-			Sets the endFunc pointer in taskData
-			structure to address of your function
+* setEndFunc (void (*endFunc)(taskParams *)) - Sets the endFunc pointer in taskData structure to address of your function
 
-unSetEndFunc (void)	Sets the endFunc pointer in taskData
-			structure to nullptr
+* unSetEndFunc (void) - Sets the endFunc pointer in taskData structure to nullptr
 
-hasEndFunc (void)	returns 1 if an endFunc is currently
-			installed, else 0 if endFunc pointer in
-			taskData structure is NULL
+* hasEndFunc (void)	returns 1 if an endFunc is currently installed, else 0 if endFunc pointer in taskData structure is NULL
 
-8)___________Installing the pulsedThread Library_______________
+## 8) Installing the pulsedThread Library
 Making the C++ library is done with the provided make file
-make			compiles the library
-sudo make install	copies the compiled library to usual
-			places and also the header files to usual
-			place.
+* make - compiles the library
+* sudo make install - copies the compiled library to usual places and also the header files to the usual place.
 
 
-9)_______________A Minimal Application Example__________________
+## 9) A Minimal Application Example
 The file Greeter.cpp contains code for a small test application that demonstrates making and using a pulsedThread object with hiFunc and lowFunc that simply print some information. Aside from main, Greeter.cpp contains the HI, LO, and INIT functions, and the definition of a structure to hold the custom data. Walking through the code:
 
 We first make a ptTestStruct to use for initialization. The ptTestStruct has two fields: a character array to hold the name part of the message to print, and an integer that we use to track the number of times a message is printed. We use the same structure type for initialization of the custom data as we will use for the custom data itself, but that is not generally the case. 
@@ -191,115 +185,76 @@ make minimalGreeter
 which runs the compiler command:  
 g++ -O3 -std=gnu++11 -lpulsedThread minimalGreeter.cpp -o MinimalGreeter
 
-10)_________Using pulsedThread in a Python C++ Module__________
+## 10) Using pulsedThread in a Python C++ Module
 To use the pulsedThread C++ library in a Python module, you can start with the wrapper functions provided in the file pyPulsedThread.h. These functions are designed to work with a pulsedThread object on the C++ side of things and a PyCapsule object containing a pointer to that pulsedThread object on the Python side of things. For general information on writing Python C modules, see the Python/C API Reference Manual at https://docs.python.org/3.4/c-api/index.html.
 
 As when using pulsedThread directly from C++, you must supply at minimum the C++ functions for initialization of the taskCustom data, and HI and LO event functions. You must also supply a Python C++ module function that makes a new pulsedThread using your initialization and HI and LO functions. This function must return to Python a PyCapsule that wraps a pointer to your pulsedThread object. From Python, you pass that PyCapsule as a parameter to functions from pyPulsedThread.h that interact with the pulsedThread object, asking it to do tasks and configure pulse/train timing.
 
 Wrappers for almost all of the pulsedThread library control functions and setters and getters are provided. They are called from Python as follows:
 
-isBusy (PyCapsule pulsedThreadPtr)
-		Returns number of tasks a thread has left to do, 0
-		means finished all tasks
+* isBusy (PyCapsule pulsedThreadPtr) - Returns number of tasks a thread has left to do, 0 means finished all tasks
 
-waitOnBusy (PyCapsule pulsedThreadPtr, float timeOut)
-		Returns when a thread is no longer busy, or after
-		timeOut secs
+* waitOnBusy (PyCapsule pulsedThreadPtr, float timeOut) - Returns when a thread is no longer busy, or after timeOut secs
 
-doTask (PyCapsule pulsedThreadPtr)
-		Tells the pulsedThread object to do whatever task
-		it was configured for
+* doTask (PyCapsule pulsedThreadPtr) - Tells the pulsedThread object to do whatever pulse or train it was configured for
 
-doTasks (PyCapsule pulsedThreadPtr, int numTasks)
-		Tells the pulsedThread object to do whatever task
-		it was configured for numTasks times without
-		stopping in between.
+* doTasks (PyCapsule pulsedThreadPtr, int numTasks) - Tells the pulsedThread object to do whatever pulse or train it was configured for numTasks times without stopping in between.
 
-startTrain (PyCapsule pulsedThreadPtr)
-		Tells a pulsedThread object configured as an
-		infinite train to start
+* startTrain (PyCapsule pulsedThreadPtr) - Tells a pulsedThread object configured as an infinite train to start
 
-stopTrain (PyCapsule pulsedThreadPtr)
-		Tells a pulsedThread object configured as an
-		infinite train to stop
-modDelay (PyCapsule pulsedThreadPtr, int delay)
-		sets the delay period of a pulse or LOW period of
-		a train
+* stopTrain (PyCapsule pulsedThreadPtr) - Tells a pulsedThread object configured as an infinite train to stop
 
-modDur (PyCapsule pulsedThreadPtr, int delay)
-		changes the duration period of a pulse or HIGH
-		period of a train
-modTrainLength (PyCapsule pulsedThreadPtr, int length)
-		changes the number of pulses of a train
+* modDelay (PyCapsule pulsedThreadPtr, int delay) - sets the delay period of a pulse or LOW period of a train
 
-modTrainDur (PyCapsule pulsedThreadPtr, float time)
-		changes the total time duration of a train
-		bychanging number of pulses
-modTrainFreq (PyCapsule pulsedThreadPtr, float freq)
-		changes the frequency of a train preserving duty
-		cycle and time duration
+* modDur (PyCapsule pulsedThreadPtr, int delay) - changes the duration period of a pulse or HIGH period of a train
 
-modTrainDuty (PyCapsule pulsedThreadPtr, float duty)
-		changes the duty cycle of a train
-getPulseDelay (PyCapsule pulsedThreadPtr)
-		returns pulse delay, LO time of a train, in
-		seconds
+* modTrainLength (PyCapsule pulsedThreadPtr, int length) - changes the number of pulses of a train
 
-getPulseDuration (PyCapsule pulsedThreadPtr)
-		returns pulse duration, HI time of a train, in
-		seconds
-getPulseNumber (PyCapsule pulsedThreadPtr)
-		returns number of pulses in a train, 1 for a
-		single pulse, or 0 for an infinite train
+* modTrainDur (PyCapsule pulsedThreadPtr, float time) - changes the total time duration of a train bychanging number of pulses
 
-getTrainDuration (PyCapsule pulsedThreadPtr)
-		returns time duration of a train, in seconds
+* modTrainFreq (PyCapsule pulsedThreadPtr, float freq) - changes the frequency of a train preserving duty cycle and time duration
 
-getTrainFrequency (PyCapsule pulsedThreadPtr)
-		returns frequency of a train, in Hz
+* modTrainDuty (PyCapsule pulsedThreadPtr, float duty) - changes the duty cycle of a train
 
-getTrainDutyCycle (PyCapsule pulsedThreadPtr)
-		returns duty cycle of a train, ratio of HI time to
-		(HI + LO time),between 0 and 1
+* getPulseDelay (PyCapsule pulsedThreadPtr) - returns pulse delay, LO time of a train, in seconds
 
-unsetEndFunc (PyCapsule pulsedThreadPtr)
-	un-sets any end function set for this pulsed thread. Each module 
-	must provide its own function for setting an end function.
+* getPulseDuration (PyCapsule pulsedThreadPtr) - returns pulse duration, HI time of a train, in seconds
 
-hasEndFunc (PyCapsule pulsedThreadPtr)
-	Returns the endFunc status (1=installed or 0=not installed) for
-	a pulsed thread
+* getPulseNumber (PyCapsule pulsedThreadPtr) - returns number of pulses in a train, 1 for a single pulse, or 0 for an infinite train
 
+* getTrainDuration (PyCapsule pulsedThreadPtr) - returns time duration of a train, in seconds
 
+* getTrainFrequency (PyCapsule pulsedThreadPtr) - returns frequency of a train, in Hz
 
+* getTrainDutyCycle (PyCapsule pulsedThreadPtr) - returns duty cycle of a train, ratio of HI time to (HI + LO time),between 0 and 1
 
-11)____________ Sample Python C++ Module Example_____________
+* unsetEndFunc (PyCapsule pulsedThreadPtr) - un-sets any end function set for this pulsed thread. Each module must provide its own function for setting an end function.
+
+* hasEndFunc (PyCapsule pulsedThreadPtr) Returns the endFunc status (1=installed or 0=not installed) for a pulsed thread
+
+## 11) Sample Python C++ Module Example
 
 The file pyGreeter.cpp makes a simple Python C++ module using pyPulsedThread.h. pyGreeter.cpp provides a single function that makes a pulsedThread object and returns a pyCapsule containing a pointer to it. 
 
-pulsed_C_Greeter (PyObject *self, PyObject *args)
+    `pulsed_C_Greeter (PyObject *self, PyObject *args)`
 
 The parameters passed to this function from Python are a string for a name, and an integer for timing mode. The C module interface passes them to C++ as a pointer to a python object, PyObject *args, and the C module interface function PyArg_ParseTuple is used to parse it into a string and an integer.
 
-	const char * localName;
+	`const char * localName;
 	int accLevel;
-	PyArg_ParseTuple(args,"is",  &accLevel, &localName))
-
+	PyArg_ParseTuple(args,"is",  &accLevel, &localName));`
 
 pulsed_C_Greeter makes a new pulsedThread object using the same init, hi, and lo functions, ptTest_Init, ptTest_Hi, and ptTest_Lo, that was used in Greeter.cpp, by #including the Greeter.h header file. pulsed_C_Greeter uses the microsecond delay, microsecond duration, and number of pulses method:
 
-	pulsedThread * threadObj = new pulsedThread ((unsigned 
-		int)50000, (unsigned int)50000, (unsigned int)10, (void *
-		volatile) &initStruct, &ptTest_Init, &ptTest_Lo, 
-		&ptTest_Hi, accLevel, errCode);
+`pulsedThread * threadObj = new pulsedThread ((unsigned  int)50000, (unsigned int)50000, (unsigned int)10, (void * volatile) &initStruct, &ptTest_Init, &ptTest_Lo, &ptTest_Hi, accLevel, errCode);`
 
 Note that printing from the C++ side of things, as done by pt_Test_Hi and ptTest_Lo, means that printed messages appear in the terminal window. This is seamless if launching Python from the terminal. If using an environment like IDlE, launch it from a terminal window, not from the menu, with:
-idle3 &
+`idle3 &`
 Then the messages from the C++ module will appear in the terminal window from which IDlE was launched.
 
 Finally, pulsed_C_Greeter returns to Python a PyCapsule wrapping the pulsedThread object:
 
-return PyCapsule_New (static_cast <void *>(threadObj), "pulsedThread", pulsedThread_del);
+`return PyCapsule_New (static_cast <void *>(threadObj), "pulsedThread", pulsedThread_del);`
 
 You can build the module ptGreeter with the provided Python setup script.
 
@@ -309,15 +264,13 @@ Use "build_ext --inplace" instead of "install" to install it in the local folder
 
 The Python code in PTGreeter.py demonstrates making a wrapper providing a "Pythonic" interface, the class PT_Greeter, for an external module based on the C++ pulsedThread library, in this case ptGreeter. A PTGreeter object contains a field, task_ptr, for a PyCapsule object containing a pointer to a pulsedThread object on the C++ side. The __main__ function works similarly to that of the C++ program described in Greeter.cpp. It makes two pulsedThreads that print greetings, and sets them running at the same time. Then it starts doing calculations and printing results in a loop.
 
-12)______ ptPyFuncs: pulsedThreads with Python Functions ________
+## 12)ptPyFuncs: pulsedThreads with Python Functions
 
 ptPyFuncs is a Python C++ module that allows you to use the pulsedThread C++ library from Python for threading and timing of Python tasks without writing and compiling a dedicated Python C++ module. ptPyFuncs provides functions to initialize a pulsedThread with a Python object that has HiFunc, LoFunc, and (possibly) endFunc methods.
 
-	initByPulse (PyObject *PyObjPtr, int lowTicks, int highTicks,
-		int nPulses, int ACClevel)
+`initByPulse (PyObject *PyObjPtr, int lowTicks, int highTicks,int nPulses, int ACClevel)`
 
-	initByFreq (PyObject *PyObjPtr, float frequency, float dutyCycle,
-		float trainDur, int accLevel)
+`initByFreq (PyObject *PyObjPtr, float frequency, float dutyCycle,float trainDur, int accLevel)`
 
 In both cases, the first argument is a Python object that MUST have methods named exactly "HiFunc" and "LoFunc" that don't take extra parameters other than self. The other parameters for initialization are for thread timing which is done as usual in C++ as described earlier. Now, however, the high, low and end functions are callbacks to the Python object's hiFunc, LoFunc, and endFunc, and thus run in Python with full access to the Python environment. Yes, with some care, a Python C module can call Python functions, even from separate C threads. The Python interpreter runs only one thread at a time and uses a Global Interpreter Lock (GIL) to arbitrate which thread is currently running. The code in ptPyFuncs uses Python/C API functions PyGILState_Ensure to get the lock before calling any Python functions and PyGILState_Release to release the lock when finished. It is possible to end up in a deadlock if, for instance, a C module function gets the GIL and then calls a Python function that calls another C module function that also tries to get the GIL.
 
@@ -325,7 +278,7 @@ As described before, both init functions return a PyCapsule object wrapping the 
 
 You can change the Python object whose functions the pulsedThread C++ object calls with
 
-	setFuntionObject (PyObject *PyPtr, PyObject *PyObjPtr)
+`setFuntionObject (PyObject *PyPtr, PyObject *PyObjPtr)`
 
 The first argument is the Python pyCapsule that points to the pulsedThread, and the second argument is a Python object providing the HI and LO functions, as described previously.
 
