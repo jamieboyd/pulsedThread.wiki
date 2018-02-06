@@ -13,11 +13,13 @@ Three types of events are supported: single pulses, trains of a defined number o
 * kTRAIN= 2. calls hiFunc, waits for duration, if Delay > 0, calls loFunc and waits for delay, repeats for set number of Pulses
 * kINFINITETRAIN = 0. calls hiFunc, waits for duration, calls loFunc and waits for delay, repeats until requested to stop
 
-Pulse timing is controlled with the system microsecond timer and the nanosleep function. Three methods of timing are provided, of increasing accuaracy and processor use. The first method is for the thread to sleep for the entire time of a pulse duration. This method requres the least amount of processor time, but it ignores both the time it takes for the Hi and Lo functions to run, and the non-zero, and variable, time that it takes for a sleeping thread to wake. Nontheless, it may be accurate  enough for many purposes. A more accurate but more processor intensive method is for the thread to calculate and record the end time of each duration, sleep for the requested duration minus some small constant time, and upon awakening, repeatedly check the time in a tight loop until the duration has ended. For Hi and Lo events that may take long relative to pulse timing, or be of variable duration, a third timing method is available that re-calculates the sleep period for each duration, and can can countermand sleeping at all if a thread is running behind schedule. These three methods are indicated as constants in the code. The amount of time we subtract from the sleep period is set by another constant in the code.
+Pulse timing is controlled with the system microsecond timer and the nanosleep function. Three methods of timing are provided, of increasing accuracy and processor use. The first method is for the thread to sleep for the entire time of a pulse duration. This method requires the least amount of processor time, but it ignores both the time it takes for the Hi and Lo functions to run, and the non-zero, and variable, time that it takes for a sleeping thread to wake. Nonetheless, it may be accurate  enough for many purposes. A more accurate but more processor intensive method is for the thread to calculate and record the end time of each duration, sleep for the requested duration minus some small constant time, and upon awakening, repeatedly check the time in a tight loop until the duration has ended. For Hi and Lo events that may take long relative to pulse timing, or be of variable duration, a third timing method is available that re-calculates the sleep period for each duration, and can can countermand sleeping at all if a thread is running behind schedule. These three methods are indicated as constants in the code. The amount of time we subtract from the sleep period is set by another constant in the code.
 * ACC_MODE_SLEEPS=0 thread sleeps for duration of period
 * ACC_MODE_SLEEPS_AND_SPINS=1 thread sleeps for period -kSLEEPTURNAROUND microseconds,then spins for remaining time
 * ACC_MODE_SLEEPS_AND_OR_SPINS=2 sleep time is re-calculated for each duration, sleep is countermanded if thread is running late
-* kSLEEPTURNAROUND=200 how long, in microseconds, we aim to spin at the end of pulse timing in the second and third accuracy levels.
+* kSLEEPTURNAROUND=200 how long, in microseconds, we aim to spin at the end of pulse timing in the second and third accuracy levels. Making this time longer may improve accuracy; making it shorter will decrease processor usage.
+
+A define statement in pulsedThread.h @#define beVerbose 1@ enables printing of messages that may be useful for debugging or understanding how the code runs. Define beVerbose as 0 to turn off this printing.
 
 ## 2) Pulsed Thread Data Structures
 The pulsedThread code uses a mix of C++ class methods and C-style functions and structures to use pthreads with the convenience of classes. The function run by a pThread needs to be a C -style function, not a class method, and communication with a pthread is through a C-style structure. Each pulsedThread object starts a separate thread, using the pthreads library, and communicates with it through a taskParams structure that the pulsedThread instance creates and that both the pulsedThread instance and its associated pthread can access. The fields of the taskParams structure are:
@@ -126,7 +128,7 @@ The frequency/dutycycle/train duration modification functions are:
 * int modTrainDur (float newDur) -  Changes train duration (in seconds) by changing train length (number of pulses), keeping frequency and dutycycle constant
 * int modDutyCycle (float newDutyCycle) - Changes the duty cycle of the train, keeping the frequency and the train length constant.
 
-As can be seen, changing one of the integer parameters will change several of the floating point parameters, and changing one of the floating point parameters will change several of the integer parameters. After each modification of timing parameters, the ticks2Times or times2Ticks function is called as appropriate to update the other set of parameters. 
+As can be seen, changing one of the integer parameters will change several of the floating point parameters, and changing one of the floating point parameters will change several of the integer parameters. After each modification of timing parameters, one of the ticks2Times or times2Ticks functions is called as appropriate to update the other set of parameters. 
 
 The pulsedThread class has functions for getting the timing parameters, in both formats:
 * unsigned int getNpulses (void) - returns 0  for an infinite train, the number of pulses in a finite train, or 1 for a single pulse
@@ -152,7 +154,7 @@ The hiFunc and loFunc functions take a void pointer, which, when the functions a
 ## 7) Using End-Functions
 An end-function is another function you supply, like the hiFunc and loFunc functions. The end-Function is called only at the end of a task. This is most useful for a train where you want to change some aspect of the train at the end of each train, but not after every pulse in the train. The end function is passed a pointer to the entire taskParams structure, not just your custom data:
 
-* setEndFunc (void (*endFunc)(taskParams *)) - Sets the endFunc pointer in taskData structure to address of your function
+* setEndFunc (void (*endFunc)(taskParams *)) - Sets the endFunc pointer in taskParams structure to address of your function
 
 * unSetEndFunc (void) - Sets the endFunc pointer in taskData structure to nullptr
 
