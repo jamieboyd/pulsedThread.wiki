@@ -5,6 +5,12 @@ PyPulsedThread is a collection of functions for controlling a pulsedThread objec
 
 PulsedThread was originally written to control Raspberry Pi GPIO hardware. The GPIO_Thread project uses the pulsedThread class to make Python C++ modules that output independently timed pulses or trains of pulses on standard GPIO pins, including running a 2-phase stepper motor, and to output wave forms or control a servo-motor using the PWM peripheral.
 
+A define statement in pulsedThread.h,
+
+    #define beVerbose 1
+
+enables printing of messages that may be useful for debugging or understanding how the code runs. Define beVerbose as 0 to turn off this printing.
+
 ## 1) Pulsed Thread Events and Timing
 Instances of the pulsedThread class control periodic timing of events in a pulsed fashion where a "set high" event happens at the start of each pulse and a "set low" event happens after the pulse duration, with a delay between pulses. You define pulse duration and delay, the number of pulses, and the set high and set low events. The high and low events are defined by function calls; each pulsedThread object is initialized with a pair of function pointers for the functions that are called on the "High" and "Low" events.  These functions will be referred to as HiFunc and LoFunc.
 
@@ -18,8 +24,6 @@ Pulse timing is controlled with the system microsecond timer and the nanosleep f
 * ACC_MODE_SLEEPS_AND_SPINS=1 thread sleeps for period -kSLEEPTURNAROUND microseconds,then spins for remaining time
 * ACC_MODE_SLEEPS_AND_OR_SPINS=2 sleep time is re-calculated for each duration, sleep is countermanded if thread is running late
 * kSLEEPTURNAROUND=200 how long, in microseconds, we aim to spin at the end of pulse timing in the second and third accuracy levels. Making this time longer may improve accuracy; making it shorter will decrease processor usage.
-
-A define statement in pulsedThread.h @#define beVerbose 1@ enables printing of messages that may be useful for debugging or understanding how the code runs. Define beVerbose as 0 to turn off this printing.
 
 ## 2) Pulsed Thread Data Structures
 The pulsedThread code uses a mix of C++ class methods and C-style functions and structures to use pthreads with the convenience of classes. The function run by a pThread needs to be a C -style function, not a class method, and communication with a pthread is through a C-style structure. Each pulsedThread object starts a separate thread, using the pthreads library, and communicates with it through a taskParams structure that the pulsedThread instance creates and that both the pulsedThread instance and its associated pthread can access. The fields of the taskParams structure are:
