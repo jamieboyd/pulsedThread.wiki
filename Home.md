@@ -285,7 +285,7 @@ As described before, both init functions return a PyCapsule object wrapping the 
 
 You can change the Python object whose functions the pulsedThread C++ object calls with:
 
-   ptPyFuncs.setTaskObject(PyCapsule, Python Object)
+    ptPyFuncs.setTaskObject(PyCapsule, Python Object)
 
 The first argument is the Python pyCapsule that points to the pulsedThread, and the second argument is a Python object providing the HI and LO functions, as described previously.
 
