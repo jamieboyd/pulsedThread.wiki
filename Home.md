@@ -291,11 +291,12 @@ The first argument is the Python pyCapsule that points to the pulsedThread, and 
 
 You can set an endFunction from a Python object, which can be the same object as used for the task, with: 
 
-    ptPyFuncs.setEndFunctionObject(PyCapsule, Python Object, functionParamType)
+    @ptPyFuncs.setEndFunctionObject(PyCapsule, Python Object, functionParamType)@
 
 The Python Object must have a method named exactly "EndFunc" that gets passed 4 parameters describing pulse number and timing. If functionParamType is 0, the endFunc is called with with microseond pulse delay, duration, and number of pulses as the first three parameters. If functionParamType is non-zero, the endFunc is called with train frequency, duty cycle, and train length. In either case, the 4th parameter is the number of tasks left to be done.
 
 You can install the ptPyFuncs module from a terminal with:
+
     sudo python3 setup_pyPTpyFuncs.py install
 
 PT_Py_Greeter is a Python class that uses ptPyFuncs to, what else, print hellos and goodbyes. Only now, printing is done within the Python environment by Python objects.
